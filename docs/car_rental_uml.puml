@@ -1,0 +1,147 @@
+@startuml
+title Car Rental Service - UML Class Diagram
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+left to right direction
+
+package model {
+  interface Identifiable {
+    + getId(): String
+  }
+  interface Rentable {
+    + isAvailable(): boolean
+    + setAvailable(available: boolean): void
+  }
+  enum VehicleType {
+    CAR
+    LUXURY
+    TRUCK
+    MOTORCYCLE
+  }
+  abstract class Vehicle implements Identifiable, Rentable {
+    - id: String
+    - brand: String
+    - model: String
+    - year: int
+    - plate: String
+    - dailyRate: double
+    - available: boolean
+    + getTypeMultiplier(): double {abstract}
+    + getType(): VehicleType {abstract}
+    + getExtraData(): String {abstract}
+    + getDailyPrice(): double
+    + describe(): String
+    + compareTo(o: Vehicle): int
+    + toString(): String
+  }
+  class Car extends Vehicle {
+    - seats: int
+  }
+  class LuxuryCar extends Car {
+    - withDriver: boolean
+  }
+  class Truck extends Vehicle {
+    - loadCapacityKg: double
+  }
+  class Motorcycle extends Vehicle {
+    - engineCc: int
+  }
+  class Customer implements Identifiable {
+    - id: String
+    - name: String
+    - licenseNumber: String
+    - phone: String
+  }
+  class Rental implements Identifiable {
+    - id: String
+    - startDate: LocalDate
+    - dueDate: LocalDate
+    - returnDate: LocalDate
+    - totalCost: double
+    + isOverdue(): boolean
+    + getLateDays(): long
+  }
+}
+
+package exception {
+  class VehicleNotAvailableException extends Exception
+  class InvalidRentalPeriodException extends Exception
+  class EntityNotFoundException extends Exception
+}
+
+package repository {
+  interface "Repository<T extends Identifiable>" as Repository {
+    + add(item: T): void
+    + findById(id: String): Optional<T>
+    + findAll(): List<T>
+    + find(filter: Predicate<T>): List<T>
+    + remove(id: String): boolean
+  }
+  class "InMemoryRepository<T extends Identifiable>" as InMemoryRepository {
+    - items: Map<String, T>
+  }
+  class FileStorage {
+    - dir: Path
+    + saveVehicles(list: List<Vehicle>): void
+    + loadVehicles(): List<Vehicle>
+    + saveCustomers(list: List<Customer>): void
+    + loadCustomers(): List<Customer>
+    + saveRentals(list: List<Rental>): void
+    + loadRentals(v: Repository<Vehicle>, c: Repository<Customer>): List<Rental>
+  }
+}
+
+package service {
+  interface PricingStrategy {
+    + calculatePrice(v: Vehicle, start: LocalDate, days: int): double
+    + getName(): String
+  }
+  class StandardPricing implements PricingStrategy
+  class WeekendPricing implements PricingStrategy
+  class LongTermDiscountPricing implements PricingStrategy
+  class RentalService {
+    - pricing: PricingStrategy
+    + addVehicle(v: Vehicle): void
+    + addCustomer(c: Customer): void
+    + rentVehicle(customerId: String, vehicleId: String, days: int): Rental
+    + returnVehicle(rentalId: String): double
+    + findAvailable(type: VehicleType): List<Vehicle>
+    + searchByBrand(text: String): List<Vehicle>
+    + getVehiclesSorted(c: Comparator<Vehicle>): List<Vehicle>
+    + revenueByType(): Map<VehicleType, Double>
+    + topRentedVehicles(n: int): List<Map.Entry<Vehicle, Long>>
+    + overdueRentals(): List<Rental>
+    + uniqueRenters(): Set<Customer>
+    + setPricing(p: PricingStrategy): void
+  }
+}
+
+package app {
+  class ConsoleMenu {
+    - scanner: Scanner
+    + start(): void
+  }
+  class Main {
+    + main(args: String[]): void
+  }
+}
+
+InMemoryRepository .up.|> Repository
+Repository ..> Identifiable : <<bound>>
+
+Rental "*" --> "1" Vehicle : vehicle
+Rental "*" --> "1" Customer : customer
+Customer "1" o-- "0..*" Rental : history
+
+RentalService *-- "3" InMemoryRepository : vehicles, customers, rentals
+RentalService o-- "1" PricingStrategy
+RentalService ..> VehicleNotAvailableException
+RentalService ..> InvalidRentalPeriodException
+RentalService ..> EntityNotFoundException
+RentalService ..> FileStorage
+Vehicle ..> VehicleType
+
+ConsoleMenu --> RentalService
+ConsoleMenu --> FileStorage
+Main --> ConsoleMenu
+@enduml
